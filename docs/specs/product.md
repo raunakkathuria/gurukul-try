@@ -28,7 +28,7 @@ What the file holds, and how a save works, is in [list file](technical/list-file
 - It does not repair a damaged file.
 - It does not bring back a removed item, or open a done item again.
 - It does not protect the list when two commands run at the same moment: one of the changes can be lost.
-- It is not published to npm.
+- It is not published to npm. The [README](../../README.md) shows how to get the `todo` command from a copy of the repository.
 
 ## Open questions
 None.
