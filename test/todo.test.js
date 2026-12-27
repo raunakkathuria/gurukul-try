@@ -316,6 +316,21 @@ test('add keeps the permissions of the file, and a link to it', (t) => {
   assert.equal(fs.statSync(real).mode & 0o777, 0o600);
 });
 
+test('a save through a link writes only in the folder of the real file', { skip: process.getuid?.() === 0 && 'root can write in every folder' }, (t) => {
+  const place = setUp(t);
+  const links = path.join(place.folder, 'links');
+  const real = path.join(place.folder, 'real.json');
+  const file = path.join(links, 'list.json');
+  write(real, LIST);
+  fs.mkdirSync(links);
+  fs.symlinkSync(real, file);
+  fs.chmodSync(links, 0o500);
+  const result = run({ ...place, file }, ['add', 'water the plants']);
+  fs.chmodSync(links, 0o700);
+  assertWorks(result);
+  assert.equal(read(real).items.length, 3);
+});
+
 test('add with no text or blank text fails, and changes nothing', (t) => {
   const place = setUp(t);
   for (const args of [['add'], ['add', ''], ['add', ' ', '\n']]) {

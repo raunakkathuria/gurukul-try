@@ -32,6 +32,15 @@ function isList(list) {
   return numbers.size === list.items.length && list.items.every((item) => item.number < list.nextNumber);
 }
 
+// JSON.parse keeps only the last of two equal keys, so the next save would drop the first. A valid
+// list has 2 keys and 3 for each item, so any more in the text is a key that comes twice.
+function hasKeyTwice(text, list) {
+  // Without the escapes, each quote starts or ends a string, so every second part is outside one.
+  // A colon there follows a key. One regular expression for a string fails on a very long text.
+  const outside = text.replace(/\\./g, '').split('"').filter((part, index) => index % 2 === 0);
+  return outside.filter((part) => part.includes(':')).length !== 2 + 3 * list.items.length;
+}
+
 // The list in the file, or null when no file exists. Any other problem is a TodoError: a file that
 // is there but cannot be used must never look like a missing one, or the next save replaces it.
 export function load(file) {
@@ -43,14 +52,18 @@ export function load(file) {
     if (error.code === 'ENOENT' && !fs.lstatSync(file, { throwIfNoEntry: false })) return null;
     throw new TodoError(`Cannot read the list file ${file} (${error.code}). Nothing was changed.`);
   }
+  let text;
   let list;
   try {
     // "fatal" refuses bytes that are not UTF-8. Without it, the next save would change them.
-    list = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    list = JSON.parse(text);
   } catch {
     list = null;
   }
-  if (!isList(list)) throw new TodoError(`The list file ${file} is damaged. Nothing was changed.`);
+  if (!isList(list) || hasKeyTwice(text, list)) {
+    throw new TodoError(`The list file ${file} is damaged. Nothing was changed.`);
+  }
   return list;
 }
 
@@ -67,6 +80,17 @@ function saveTarget(file) {
   return { target, mode: fs.statSync(target).mode & 0o777 };
 }
 
+// Removes the temporary file of a save that failed. Gives the words to add to the message of that
+// failure: an error here must not hide it.
+function cleanUp(temporary) {
+  try {
+    fs.rmSync(temporary, { force: true });
+    return '';
+  } catch {
+    return ` The temporary file ${temporary} may still be there.`;
+  }
+}
+
 // Writes the whole list beside the file, then renames it over the file. A stop at any moment leaves
 // the whole old list or the whole new one.
 export function save(file, list) {
@@ -74,13 +98,14 @@ export function save(file, list) {
   let temporary;
   try {
     const { target, mode } = saveTarget(file);
-    temporary = `${target}.${randomUUID()}.tmp`;
+    // Without the name of the list file, which can be too long to add to.
+    temporary = path.join(path.dirname(target), `.todo-${randomUUID()}.tmp`);
     fs.writeFileSync(temporary, `${JSON.stringify(list, null, 2)}\n`, { flag: 'wx', flush: true, mode });
     if (mode !== undefined) fs.chmodSync(temporary, mode);
     fs.renameSync(temporary, target);
   } catch (error) {
-    if (temporary) fs.rmSync(temporary, { force: true });
     if (error instanceof TodoError) throw error;
-    throw new TodoError(`Cannot save to ${file} (${error.code}). Nothing was changed.`);
+    const left = temporary ? cleanUp(temporary) : '';
+    throw new TodoError(`Cannot save to ${file} (${error.code}). Nothing was changed.${left}`);
   }
 }
