@@ -16,6 +16,7 @@ const COMMANDS = [
   ['list', '--done'],
   ['done', '1'],
   ['remove', '1'],
+  ['clear', '--done'],
 ];
 
 const OPEN = { number: 1, text: 'buy milk', done: false };
@@ -475,7 +476,7 @@ test('criterion 4: a filter with no file says so, and creates none', (t) => {
 test('criterion 15: a wrong command fails, shows how to use the tool, and does not read the list', async (t) => {
   const examples = [
     'todo add buy milk', 'todo add -- -5 degrees', 'todo list', 'todo list --open', 'todo list --done',
-    'todo done 2', 'todo remove 2',
+    'todo done 2', 'todo remove 2', 'todo clear --done',
   ];
   const wrong = [
     [[], 'Give a command.'],
@@ -496,6 +497,13 @@ test('criterion 15: a wrong command fails, shows how to use the tool, and does n
     [['list', '--open', '--done'], 'Give todo list only --open or --done, or nothing.'],
     [['list', 'done'], 'Give todo list only --open or --done, or nothing.'],
     [['list', '--', '--open'], 'Give todo list only --open or --done, or nothing.'],
+    [['clear', '--open'], 'Unknown option: --open'],
+    [['clear', '--done=yes'], 'Unknown option: --done=yes'],
+    [['clear'], 'Give todo clear the option --done, once, and nothing else.'],
+    [['clear', 'done'], 'Give todo clear the option --done, once, and nothing else.'],
+    [['clear', '--done', '--done'], 'Give todo clear the option --done, once, and nothing else.'],
+    [['clear', '--done', '2'], 'Give todo clear the option --done, once, and nothing else.'],
+    [['clear', '--', '--done'], 'Give todo clear the option --done, once, and nothing else.'],
   ];
   for (const [args, message] of wrong) {
     await t.test(['todo', ...args].join(' '), (t) => {
@@ -512,6 +520,56 @@ test('criterion 15: a wrong command fails, shows how to use the tool, and does n
       assert.equal(fs.readFileSync(place.file, 'utf8'), 'not a list');
     });
   }
+});
+
+test('clear --done removes each done item, and keeps each open item as it was', (t) => {
+  const place = setUp(t);
+  const fourth = { number: 4, text: 'call\nKim', done: true };
+  // The numbers are not in order, so the output shows that it follows the list.
+  write(place.file, { nextNumber: 5, items: [fourth, THIRD, DONE, OPEN] });
+  const result = run(place, ['clear', '--done']);
+  assertWorks(result);
+  assert.equal(result.stdout, 'Removed 4. call Kim\nRemoved 2. call Sam\n');
+  assert.deepEqual(read(place.file), { nextNumber: 5, items: [THIRD, OPEN] });
+});
+
+test('a new item never gets the number of a cleared one', (t) => {
+  const place = setUp(t);
+  write(place.file, { nextNumber: 3, items: [{ ...OPEN, done: true }, DONE] });
+  assertWorks(run(place, ['clear', '--done']));
+  assert.equal(run(place, ['list']).stdout, 'The list is empty.\n');
+  assert.equal(run(place, ['add', 'call Kim']).stdout, 'Added 3. call Kim\n');
+});
+
+test('clear --done with no done item says so, and does not write the file', async (t) => {
+  for (const [label, items] of [['only open items', [OPEN, THIRD]], ['an empty list', []]]) {
+    await t.test(label, (t) => {
+      const place = setUp(t);
+      write(place.file, { nextNumber: 4, items });
+      const before = fs.readFileSync(place.file);
+      const { ino, mtimeMs } = fs.statSync(place.file);
+      const result = run(place, ['clear', '--done']);
+      assertWorks(result);
+      assert.equal(result.stdout, 'The list has no done items.\n');
+      assert.deepEqual(fs.readFileSync(place.file), before);
+      const after = fs.statSync(place.file);
+      assert.deepEqual({ ino: after.ino, mtimeMs: after.mtimeMs }, { ino, mtimeMs });
+    });
+  }
+});
+
+test('clear --done with no file fails, says so, and creates none', (t) => {
+  const place = setUp(t);
+  assertFails(run(place, ['clear', '--done']), literal(`Found no list file at ${place.file}.`));
+  assert.deepEqual(fs.readdirSync(place.folder), []);
+});
+
+test('clear --done does not say that an item went when the save fails', (t) => {
+  const place = setUp(t);
+  write(place.file, LIST);
+  const preload = replaceFs('renameSync', `throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });`);
+  assertFails(run(place, ['clear', '--done'], { preload }), /Cannot save/);
+  assert.deepEqual(read(place.file), LIST);
 });
 
 test('a message shows a wrong word with control characters on one line', (t) => {
