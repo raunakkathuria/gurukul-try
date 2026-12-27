@@ -114,7 +114,15 @@ test('criterion 4: list with no file says so, and creates none', (t) => {
 
 test('criterion 5: every command fails on a damaged file, names it, and keeps its bytes', async (t) => {
   const item = (change) => ({ nextNumber: 3, items: [{ ...OPEN, ...change }] });
+  // JSON.parse keeps only the last of two equal keys, so these files look like valid lists after it.
+  const twice = {
+    'the key items twice': `{"nextNumber":3,"items":[${JSON.stringify(OPEN)}],"items":[${JSON.stringify(DONE)}]}`,
+    'the key items twice, once with an escape': `{"nextNumber":3,"\\u0069tems":[${JSON.stringify(OPEN)}],"items":[]}`,
+    'the key nextNumber twice': '{"nextNumber":9,"nextNumber" : 3,"items":[]}',
+    'the key text twice in an item': '{"nextNumber":3,"items":[{"number":1,"text":"a","text":"b","done":false}]}',
+  };
   const damaged = {
+    ...twice,
     'an empty file': '',
     'only a space': ' ',
     'not JSON': 'buy milk',
@@ -142,7 +150,7 @@ test('criterion 5: every command fails on a damaged file, names it, and keeps it
     'blank text': item({ text: ' ' }),
     'done that is not true or false': item({ done: 'no' }),
   };
-  const asText = new Set(['an empty file', 'only a space', 'not JSON', 'half a list']);
+  const asText = new Set(['an empty file', 'only a space', 'not JSON', 'half a list', ...Object.keys(twice)]);
   for (const [name, content] of Object.entries(damaged)) {
     for (const args of COMMANDS) {
       await t.test(`${args.join(' ')}: ${name}`, (t) => {
@@ -193,14 +201,17 @@ test('criterion 5: every command fails on a file that it cannot read, and leaves
   }
 });
 
-// Replaces one function of node:fs in the command. The command sees it however it imports it.
-const replaceFs = (name, body) => `
+// Replaces functions of node:fs in the command. The command sees them however it imports them.
+const replaceAllFs = (bodies) => `
   import fs from 'node:fs';
   import { syncBuiltinESMExports } from 'node:module';
-  const real = fs.${name};
-  fs.${name} = (...args) => { ${body} };
+  ${Object.entries(bodies).map(([name, body]) => `{
+    const real = fs.${name};
+    fs.${name} = (...args) => { ${body} };
+  }`).join('\n')}
   syncBuiltinESMExports();
 `;
+const replaceFs = (name, body) => replaceAllFs({ [name]: body });
 
 test('criterion 6: a stop halfway through the write leaves the whole old list', (t) => {
   const place = setUp(t);
@@ -243,6 +254,36 @@ test('a save that fails says so, keeps the old list, and leaves no other file', 
   assert.match(result.stderr, literal(place.file));
   assert.deepEqual(read(place.file), LIST);
   assert.deepEqual(fs.readdirSync(place.folder), ['list.json']);
+});
+
+test('a cleanup that fails keeps the message of the save, and names the file that is left', (t) => {
+  const place = setUp(t);
+  write(place.file, LIST);
+  const fail = (code) => `throw Object.assign(new Error('${code}'), { code: '${code}' });`;
+  const preload = replaceAllFs({ renameSync: fail('EIO'), rmSync: fail('EACCES') });
+  const result = run(place, ['add', 'water the plants'], { preload });
+  assertFails(result, /Cannot save to .* \(EIO\)\. Nothing was changed\./);
+  assert.deepEqual(read(place.file), LIST);
+  const [left, ...others] = fs.readdirSync(place.folder).filter((name) => name !== 'list.json');
+  assert.deepEqual(others, []);
+  assert.match(result.stderr, literal(path.join(place.folder, left)));
+});
+
+test('a list file with a very long name can be saved', (t) => {
+  const place = setUp(t);
+  const file = path.join(place.folder, `${'a'.repeat(250)}.json`);
+  assertWorks(run({ ...place, file }, ['add', 'buy milk']));
+  assertWorks(run({ ...place, file }, ['done', '1']));
+  assert.deepEqual(read(file).items, [{ ...OPEN, done: true }]);
+  assert.deepEqual(fs.readdirSync(place.folder), [path.basename(file)]);
+});
+
+test('a text that looks like keys of the list file is not a damaged file', (t) => {
+  const place = setUp(t);
+  const texts = ['"items": [], "number": 1', 'a \\" : b \\', '{"text":"x"}', '\\', '":'];
+  for (const text of texts) assertWorks(run(place, ['add', '--', text]));
+  assertWorks(run(place, ['list']));
+  assert.deepEqual(read(place.file).items.map((item) => item.text), texts);
 });
 
 test('add with no file does not say that it started a list when the save fails', (t) => {
