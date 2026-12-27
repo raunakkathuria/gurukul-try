@@ -1,6 +1,6 @@
 # Commands
 
-The code is in `todo.js`. The [list file](../list-file/README.md) part tells how a command loads and saves the list. This part rests on D-one-5, D-one-6, D-one-7 and D-one-8.
+The code is in `todo.js`. The [list file](../list-file/README.md) part tells how a command loads and saves the list. This part rests on D-one-5, D-one-6, D-one-7, D-one-8 and D-one-11.
 
 ## Output and exit codes
 - A command that does its work writes to the standard output. Its exit code is 0.
@@ -10,7 +10,7 @@ The code is in `todo.js`. The [list file](../list-file/README.md) part tells how
 ## Options and values
 - A word that starts with `-` is an option. A single `-` is a value.
 - The first `--` ends the options, and the command does not save it. Each word after it is a value, also a second `--`.
-- An unknown option fails, in each command. Only `todo list` has options.
+- An unknown option fails, in each command. Only `todo list` and `todo clear` have options.
 
 ## Wrong commands
 These cases fail before the command reads the list file:
@@ -19,6 +19,7 @@ These cases fail before the command reads the list file:
 - `todo add` with no text
 - `todo done` or `todo remove` without exactly one valid number
 - `todo list` with a value, or with more than one option
+- `todo clear` with a value, or without exactly one option `--done`
 
 The message has one line that says what is wrong, such as `Unknown option: --all`. After it comes the usage text, with an example of each command and filter.
 
@@ -52,3 +53,10 @@ The two commands find the item in the same way:
 Then `todo done` marks the item as done, and prints `Done 2. call Sam`. When the item is already done, it prints `Item 2 is already done: call Sam`. It does not save then, and its exit code is 0.
 
 `todo remove` removes the item, and prints `Removed 2. call Sam`. It does not change `nextNumber`, so no new item gets the number.
+
+## `todo clear --done`
+1. The command takes exactly the option `--done`. Any other form is a [wrong command](#wrong-commands).
+2. It fails when the list file is missing, with `Found no list file at <path>.` It does not create the file.
+3. When no item is done, also in an empty list, it prints `The list has no done items.` It does not save then, and its exit code is 0.
+4. It removes all done items in one save. The open items and `nextNumber` stay as they are, so no new item gets the number of a removed one.
+5. After the save, it prints one line for each removed item, in the order of the list file, such as `Removed 2. call Sam`.

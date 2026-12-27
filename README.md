@@ -70,6 +70,8 @@ $ todo add water the plants
 Added 3. water the plants
 ```
 
+To remove all done items at once, run `todo clear --done`. It asks no question, and you cannot undo it.
+
 A word that starts with `-` is an option. For a text that starts with `-`, put `--` before it:
 
 ```console

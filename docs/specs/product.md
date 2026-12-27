@@ -11,6 +11,7 @@ A small tool that keeps a to-do list from the command line. It is for one person
 - `todo list --open` shows only the open items, and `todo list --done` only the done ones. The numbers are the same as in the full list. When there is no item of that kind, the command says so.
 - `todo done 2` marks item 2 as done. When it is already done, the command says so and changes nothing.
 - `todo remove 2` removes item 2. The other items keep their numbers, and a new item never gets the number of a removed one.
+- `todo clear --done` removes all done items at once, with no question, and prints each one. The open items stay as they are. When there is no done item, the command says so and changes nothing.
 
 A word that starts with `-` is an option. For a text that starts with `-`, put `--` before it: `todo add -- -5 degrees`.
 
@@ -18,7 +19,7 @@ A wrong command, such as an unknown command or option, also shows how to use the
 
 ## List file
 - There is one list for each person. It is in the file `.todo.json` in the home folder. The setting `TODO_FILE` can name another file.
-- When there is no list file, each command says so. Only `todo add` creates one. The commands `todo done` and `todo remove` fail.
+- When there is no list file, each command says so. Only `todo add` creates one. The commands `todo done`, `todo remove` and `todo clear --done` fail.
 - When the file is damaged or cannot be read, the command stops, names the file, and leaves it as it was.
 - When a save is cut off, the file holds the whole old list or the whole new one.
 

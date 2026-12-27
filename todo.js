@@ -8,7 +8,8 @@ const USAGE = `How to use it:
   todo list --open
   todo list --done
   todo done 2
-  todo remove 2`;
+  todo remove 2
+  todo clear --done`;
 
 // A wrong command. The message also shows how to use the tool.
 class UsageError extends TodoError {
@@ -94,7 +95,24 @@ function remove(words) {
   console.log(`Removed ${item.number}. ${oneLine(item.text)}`);
 }
 
-const commands = { add, list, done, remove };
+function clear(words) {
+  const { options, values } = parse(words, ['--done']);
+  if (values.length > 0 || options.length !== 1) {
+    throw new UsageError('Give todo clear the option --done, once, and nothing else.');
+  }
+  const file = listPath();
+  const list = load(file);
+  if (!list) throw new TodoError(`Found no list file at ${file}.`);
+  const cleared = list.items.filter((item) => item.done);
+  if (cleared.length === 0) {
+    console.log('The list has no done items.');
+    return;
+  }
+  save(file, { ...list, items: list.items.filter((item) => !item.done) });
+  for (const item of cleared) console.log(`Removed ${item.number}. ${oneLine(item.text)}`);
+}
+
+const commands = { add, list, done, remove, clear };
 
 try {
   const [name, ...words] = process.argv.slice(2);
