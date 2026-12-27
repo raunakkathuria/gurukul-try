@@ -1,0 +1,38 @@
+{
+  "text": "# GOAL (Guru writes this)\n\n**Outcome:** A person can keep a to-do list from the command line with a small Node.js tool, which the team built in four steps, one pull request after the other.\n**Target user:** Guru, who tries how a Gurukul team builds several steps in a row. The tool itself is for one person who works in a terminal.\n**Success metric:** Four pull requests are merged in the order of Parts A to D, inside the time box. On main after each merge, `node --test` passes, and its count of tests is not 0.\n**Issue:** https://github.com/raunakkathuria/gurukul-try/issues/4\n**From idea:** .team/archive/ideas/2026-12-27-gurukul-try-2/\n\n## Positioning (optional)\n- **Who is it for:** Guru, who wants to see a team build and merge four steps that depend on each other.\n- **What they want, and what makes it hard today:** they want to judge the team on real code. The project's earlier goal changed one README line, so it did not show this.\n- **Why this over the alternatives:** `todo.txt-cli` is a free tool that already keeps a to-do list. It is the better choice for a person who only wants a list, but it does not show how the team builds.\n\n## Acceptance criteria (Given / When / Then)\n\"The list file\" is `.todo.json` in the home folder, or the file that the setting `TODO_FILE` names. \"Fails\" means that the command prints a message that says what is wrong, ends with an exit code other than 0, and does not change the list file.\n\nPart A: Add and list (step 1)\n1. Given a list file, when a person runs `todo add buy milk`, then the item is saved as open, and the tool prints its number and text.\n2. Given a list with items, when a person runs `todo list`, then each item shows its number, its text, and whether it is open or done.\n3. Given no list file, when a person runs `todo add buy milk`, then the tool says that it found no file and started a new list, and saves the item as number 1.\n4. Given no list file, when a person runs `todo list`, then the tool says that it found no file, and creates none.\n5. Given a damaged list file, when a person runs any command that uses the list, then the command fails, its message names the file, and the file stays the same, byte for byte. Damaged means empty, not valid JSON, or JSON that is not a to-do list. This holds for the commands of each later step too.\n6. Given a write that stops before it is complete, when a person opens the list file, then it holds the whole old list or the whole new one.\n\nPart B: Done and remove (step 2)\n7. Given an open item 2, when a person runs `todo done 2`, then item 2 shows as done, and no other item changes.\n8. Given a done item 2, when a person runs `todo done 2`, then the tool says that it is already done, and changes nothing.\n9. Given items 1, 2 and 3, when a person runs `todo remove 2`, then only item 2 goes, and the others keep the numbers 1 and 3.\n10. Given that the item with the highest number was removed, when a person adds an item, then it gets a new number, not the removed one.\n11. Given a number that is not in the list, or a value that is not a number, when a person runs `todo done` or `todo remove` with it, then the command fails.\n12. Given no list file, when a person runs `todo done 1` or `todo remove 1`, then the command fails, says that it found no file, and creates none.\n\nPart C: Filters and wrong commands (step 3)\n13. Given open and done items, when a person runs `todo list --open` or `todo list --done`, then only the items of that kind show, with the same numbers as in the full list.\n14. Given no item of the kind asked for, when a person runs a filtered list, then the tool says that there is none.\n15. Given an unknown command, an unknown option, no command, an add with no text, or a done or remove with no number, when a person runs it, then the command fails, and its message shows how to use the tool.\n\nPart D: README (step 4)\n16. Given the README, when a person reads it, then it has an example, with its output, of `add`, `list`, `list --open`, `list --done`, `done` and `remove`.\n17. Given a copy of the repository and Node.js 22 or later, when a person follows the README, then the tool runs. The README also shows how to get the `todo` command without publishing.\n18. Given the README, when a person reads it, then it says where the list file is, what the tool does when that file is missing or damaged, and that two commands at the same moment can lose a change.\n\nTests, in Parts A, B and C\n19. Given the pull request of one of these parts, when a person runs `node --test`, then each command and each criterion of the part has a test that passes, and no test reads or writes the list file in the person's home folder.\n\n## Non-goals\n- A web page, user accounts, a database, or publishing to npm.\n- An undo command, or a repair of a damaged file.\n- Protection when two commands run at the same moment.\n- Automatic test runs on GitHub.\n\n## Must never happen (a break is a P0)\n- A command changes or replaces a damaged list file.\n- An item is lost without a message when the list file is missing or damaged.\n- A test changes a person's real list.\n\n## Constraints\n- Node.js 22 or later, with no added packages.\n- Four steps, each with its own pull request, one after the other, in the order A, B, C, D.\n- The repository is public, so it holds no secret and no private data.\n\n**Time box:** 3 hours\n**Deadline:** none\n",
+  "tried": 0,
+  "rows": {
+    "T-1": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "19"
+    ],
+    "T-2": [
+      "5",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "19"
+    ],
+    "T-3": [
+      "5",
+      "13",
+      "14",
+      "15",
+      "19"
+    ],
+    "T-4": [
+      "16",
+      "17",
+      "18"
+    ],
+    "T-5": []
+  }
+}

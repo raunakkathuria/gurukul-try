@@ -1,0 +1,18 @@
+{
+  "shishyas": {
+    "builder": {
+      "tool": "claude",
+      "model": "opus",
+      "effort": "high"
+    },
+    "reviewer": {
+      "tool": "claude",
+      "model": "opus",
+      "effort": "high"
+    }
+  },
+  "changeTests": [
+    "node",
+    "--test"
+  ]
+}

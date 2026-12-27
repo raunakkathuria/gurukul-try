@@ -1,0 +1,15 @@
+LOG.md
+prompts/
+/GOAL.md
+/BOARD.md
+/gate/
+/NEXT-GOAL.md
+record.lock
+/qa/
+/handoffs/*
+!/handoffs/E-*.md
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[gG][iI][fF]
+*.[wW][eE][bB][pP]
