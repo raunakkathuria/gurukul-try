@@ -12,11 +12,16 @@ const TODO = fileURLToPath(new URL('../todo.js', import.meta.url));
 const COMMANDS = [
   ['add', 'buy milk'],
   ['list'],
+  ['done', '1'],
+  ['remove', '1'],
 ];
 
 const OPEN = { number: 1, text: 'buy milk', done: false };
 const DONE = { number: 2, text: 'call Sam', done: true };
 const LIST = { nextNumber: 3, items: [OPEN, DONE] };
+
+const THIRD = { number: 3, text: 'water the plants', done: false };
+const THREE_OPEN = { nextNumber: 4, items: [OPEN, { ...DONE, done: false }, THIRD] };
 
 // A temporary folder with the path of a list file in it. The file does not exist yet.
 function setUp(t) {
@@ -282,6 +287,101 @@ test('add never saves a list that the next command calls damaged', (t) => {
   write(place.file, full);
   assertFails(run(place, ['add', 'one more']), /Cannot save/);
   assert.deepEqual(read(place.file), full);
+});
+
+test('criterion 7: done marks only the item with that number', (t) => {
+  const place = setUp(t);
+  write(place.file, THREE_OPEN);
+  const result = run(place, ['done', '2']);
+  assertWorks(result);
+  assert.equal(result.stdout, 'Done 2. call Sam\n');
+  assert.deepEqual(read(place.file), { nextNumber: 4, items: [OPEN, DONE, THIRD] });
+  assert.equal(run(place, ['list']).stdout, '1. [open] buy milk\n2. [done] call Sam\n3. [open] water the plants\n');
+});
+
+test('criterion 8: done on a done item says so, and does not write the file', (t) => {
+  const place = setUp(t);
+  write(place.file, LIST);
+  const before = fs.readFileSync(place.file);
+  const { ino, mtimeMs } = fs.statSync(place.file);
+  const result = run(place, ['done', '2']);
+  assertWorks(result);
+  assert.equal(result.stdout, 'Item 2 is already done: call Sam\n');
+  assert.deepEqual(fs.readFileSync(place.file), before);
+  const after = fs.statSync(place.file);
+  assert.deepEqual({ ino: after.ino, mtimeMs: after.mtimeMs }, { ino, mtimeMs });
+});
+
+test('criterion 9: remove takes out only the item with that number', (t) => {
+  const place = setUp(t);
+  write(place.file, THREE_OPEN);
+  const result = run(place, ['remove', '2']);
+  assertWorks(result);
+  assert.equal(result.stdout, 'Removed 2. call Sam\n');
+  assert.deepEqual(read(place.file), { nextNumber: 4, items: [OPEN, THIRD] });
+  assert.equal(run(place, ['list']).stdout, '1. [open] buy milk\n3. [open] water the plants\n');
+});
+
+test('criterion 10: a new item never gets the number of a removed one', async (t) => {
+  await t.test('after the item with the highest number goes', (t) => {
+    const place = setUp(t);
+    write(place.file, THREE_OPEN);
+    assertWorks(run(place, ['remove', '3']));
+    assert.equal(run(place, ['add', 'call Kim']).stdout, 'Added 4. call Kim\n');
+    assert.deepEqual(read(place.file).items.map((item) => item.number), [1, 2, 4]);
+  });
+  await t.test('after the only item goes', (t) => {
+    const place = setUp(t);
+    write(place.file, { nextNumber: 2, items: [OPEN] });
+    assertWorks(run(place, ['remove', '1']));
+    assert.equal(run(place, ['list']).stdout, 'The list is empty.\n');
+    assert.equal(run(place, ['add', 'call Kim']).stdout, 'Added 2. call Kim\n');
+  });
+});
+
+test('criterion 11: done and remove fail on a wrong number, and change nothing', async (t) => {
+  const refused = [
+    [], ['1', '2'], ['1', 'x'], [''], [' '], ['milk'], ['0'], ['-1'], ['+1'], ['01'], ['1.0'], ['1.5'],
+    ['1e0'], ['0x1'], ['1x'], [' 1'], ['1\n'], ['\u0661'],
+  ];
+  const notInList = ['4', '99999999999999999999'];
+  for (const name of ['done', 'remove']) {
+    const check = (label, values, message) => t.test(`${name}: ${label}`, (t) => {
+      const place = setUp(t);
+      write(place.file, THREE_OPEN);
+      const before = fs.readFileSync(place.file);
+      const result = run(place, [name, ...values]);
+      assertFails(result, message);
+      assert.deepEqual(fs.readFileSync(place.file), before);
+    });
+    for (const values of refused) await check(JSON.stringify(values), values, literal(`todo ${name} 2`));
+    for (const value of notInList) await check(`${value} is not in the list`, [value], literal(`no item ${value}`));
+  }
+});
+
+test('criterion 12: done and remove with no file fail, say so, and create none', (t) => {
+  const place = setUp(t);
+  for (const name of ['done', 'remove']) {
+    assertFails(run(place, [name, '1']), literal(`Found no list file at ${place.file}.`));
+    assert.deepEqual(fs.readdirSync(place.folder), []);
+  }
+});
+
+test('done and remove show an item with a line break on one line', (t) => {
+  const place = setUp(t);
+  write(place.file, { nextNumber: 2, items: [{ ...OPEN, text: 'buy\nmilk' }] });
+  assert.equal(run(place, ['done', '1']).stdout, 'Done 1. buy milk\n');
+  assert.equal(run(place, ['done', '1']).stdout, 'Item 1 is already done: buy milk\n');
+  assert.equal(run(place, ['remove', '1']).stdout, 'Removed 1. buy milk\n');
+});
+
+test('an unknown command fails, and the message names each command', (t) => {
+  const place = setUp(t);
+  for (const args of [[], ['delete', '1']]) {
+    const result = run(place, args);
+    for (const [name] of COMMANDS) assertFails(result, literal(`todo ${name}`));
+  }
+  assert.deepEqual(fs.readdirSync(place.folder), []);
 });
 
 test('with no TODO_FILE, the list is .todo.json in the home folder', (t) => {

@@ -26,11 +26,43 @@ function list() {
   }
 }
 
-const commands = { add, list };
+// The one item that the values name, with its list and file. "command" is for the example in the message.
+function find(command, values) {
+  // Number() also reads "1e0", "0x1" and " 1", and a wrong guess could remove the wrong item.
+  if (values.length !== 1 || !/^[1-9]\d*$/.test(values[0])) {
+    throw new TodoError(`Give the number of one item, such as: todo ${command} 2`);
+  }
+  const file = listPath();
+  const list = load(file);
+  if (!list) throw new TodoError(`Found no list file at ${file}.`);
+  const item = list.items.find(({ number }) => number === Number(values[0]));
+  if (!item) throw new TodoError(`The list has no item ${values[0]}.`);
+  return { file, list, item };
+}
+
+function done(values) {
+  const { file, list, item } = find('done', values);
+  if (item.done) {
+    console.log(`Item ${item.number} is already done: ${oneLine(item.text)}`);
+    return;
+  }
+  save(file, { ...list, items: list.items.map((other) => (other === item ? { ...item, done: true } : other)) });
+  console.log(`Done ${item.number}. ${oneLine(item.text)}`);
+}
+
+function remove(values) {
+  const { file, list, item } = find('remove', values);
+  save(file, { ...list, items: list.items.filter((other) => other !== item) });
+  console.log(`Removed ${item.number}. ${oneLine(item.text)}`);
+}
+
+const commands = { add, list, done, remove };
 
 try {
   const [name, ...words] = process.argv.slice(2);
-  if (!Object.hasOwn(commands, name)) throw new TodoError('The commands are: todo add <text>, and todo list');
+  if (!Object.hasOwn(commands, name)) {
+    throw new TodoError('The commands are: todo add <text>, todo list, todo done <number>, and todo remove <number>');
+  }
   commands[name](words);
 } catch (error) {
   if (!(error instanceof TodoError)) throw error;
