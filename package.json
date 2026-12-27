@@ -1,0 +1,16 @@
+{
+  "name": "gurukul-try",
+  "version": "0.1.0",
+  "description": "A small to-do list for the command line",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "todo": "todo.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
