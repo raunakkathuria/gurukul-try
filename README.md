@@ -1,2 +1,2 @@
 # gurukul-try
-A small test project
+A small project to try Gurukul, which runs a team of AI coding agents.
