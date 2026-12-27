@@ -8,10 +8,13 @@ A small tool that keeps a to-do list from the command line. It is for one person
 ## Commands
 - `todo add buy milk` saves an open item, and prints its number and text.
 - `todo list` shows the number and the text of each item, and whether it is open or done.
+- `todo list --open` shows only the open items, and `todo list --done` only the done ones. The numbers are the same as in the full list. When there is no item of that kind, the command says so.
 - `todo done 2` marks item 2 as done. When it is already done, the command says so and changes nothing.
 - `todo remove 2` removes item 2. The other items keep their numbers, and a new item never gets the number of a removed one.
 
-A command that cannot do its work says what is wrong, ends with an error, and leaves the list as it was. How each command works is in [commands](technical/commands/README.md).
+A word that starts with `-` is an option. For a text that starts with `-`, put `--` before it: `todo add -- -5 degrees`.
+
+A wrong command, such as an unknown command or option, also shows how to use the tool. A command that cannot do its work says what is wrong, ends with an error, and leaves the list as it was. How each command works is in [commands](technical/commands/README.md).
 
 ## List file
 - There is one list for each person. It is in the file `.todo.json` in the home folder. The setting `TODO_FILE` can name another file.
