@@ -1,12 +1,40 @@
 #!/usr/bin/env node
 import { TodoError, listPath, load, save } from './store.js';
 
+const USAGE = `How to use it:
+  todo add buy milk
+  todo add -- -5 degrees  (put -- before a text that starts with -)
+  todo list
+  todo list --open
+  todo list --done
+  todo done 2
+  todo remove 2`;
+
+// A wrong command. The message also shows how to use the tool.
+class UsageError extends TodoError {
+  constructor(message) {
+    super(`${message}\n${USAGE}`);
+  }
+}
+
 // A line break or another control character in a text would break the list on the screen.
 const oneLine = (text) => text.replace(/\p{Cc}+/gu, ' ');
 
+// Splits the words of a command into its options and its values. The first "--" ends the options.
+function parse(words, known = []) {
+  const end = words.indexOf('--');
+  const before = end === -1 ? words : words.slice(0, end);
+  const after = end === -1 ? [] : words.slice(end + 1);
+  const isOption = (word) => word.startsWith('-') && word !== '-';
+  const options = before.filter(isOption);
+  const unknown = options.find((option) => !known.includes(option));
+  if (unknown !== undefined) throw new UsageError(`Unknown option: ${oneLine(unknown)}`);
+  return { options, values: [...before.filter((word) => !isOption(word)), ...after] };
+}
+
 function add(words) {
-  const text = words.join(' ').trim();
-  if (!text) throw new TodoError('An item needs a text, such as: todo add buy milk');
+  const text = parse(words).values.join(' ').trim();
+  if (!text) throw new UsageError('An item needs a text.');
   const file = listPath();
   const found = load(file);
   const list = found ?? { nextNumber: 1, items: [] };
@@ -16,21 +44,31 @@ function add(words) {
   console.log(`Added ${item.number}. ${oneLine(text)}`);
 }
 
-function list() {
+const stateOf = (item) => (item.done ? 'done' : 'open');
+
+function list(words) {
+  const { options, values } = parse(words, ['--open', '--done']);
+  if (values.length > 0 || options.length > 1) {
+    throw new UsageError('Give todo list only --open or --done, or nothing.');
+  }
+  const kind = options[0]?.slice(2);
   const file = listPath();
   const found = load(file);
-  if (!found) console.log(`Found no list file at ${file}.`);
-  else if (found.items.length === 0) console.log('The list is empty.');
-  else for (const item of found.items) {
-    console.log(`${item.number}. [${item.done ? 'done' : 'open'}] ${oneLine(item.text)}`);
+  if (!found) {
+    console.log(`Found no list file at ${file}.`);
+    return;
   }
+  const items = kind ? found.items.filter((item) => stateOf(item) === kind) : found.items;
+  if (items.length === 0) console.log(kind ? `The list has no ${kind} items.` : 'The list is empty.');
+  for (const item of items) console.log(`${item.number}. [${stateOf(item)}] ${oneLine(item.text)}`);
 }
 
-// The one item that the values name, with its list and file. "command" is for the example in the message.
-function find(command, values) {
+// The one item that the words name, with its list and file.
+function find(words) {
+  const { values } = parse(words);
   // Number() also reads "1e0", "0x1" and " 1", and a wrong guess could remove the wrong item.
   if (values.length !== 1 || !/^[1-9]\d*$/.test(values[0])) {
-    throw new TodoError(`Give the number of one item, such as: todo ${command} 2`);
+    throw new UsageError('Give the number of one item.');
   }
   const file = listPath();
   const list = load(file);
@@ -40,8 +78,8 @@ function find(command, values) {
   return { file, list, item };
 }
 
-function done(values) {
-  const { file, list, item } = find('done', values);
+function done(words) {
+  const { file, list, item } = find(words);
   if (item.done) {
     console.log(`Item ${item.number} is already done: ${oneLine(item.text)}`);
     return;
@@ -50,8 +88,8 @@ function done(values) {
   console.log(`Done ${item.number}. ${oneLine(item.text)}`);
 }
 
-function remove(values) {
-  const { file, list, item } = find('remove', values);
+function remove(words) {
+  const { file, list, item } = find(words);
   save(file, { ...list, items: list.items.filter((other) => other !== item) });
   console.log(`Removed ${item.number}. ${oneLine(item.text)}`);
 }
@@ -60,9 +98,8 @@ const commands = { add, list, done, remove };
 
 try {
   const [name, ...words] = process.argv.slice(2);
-  if (!Object.hasOwn(commands, name)) {
-    throw new TodoError('The commands are: todo add <text>, todo list, todo done <number>, and todo remove <number>');
-  }
+  if (name === undefined) throw new UsageError('Give a command.');
+  if (!Object.hasOwn(commands, name)) throw new UsageError(`Unknown command: ${oneLine(name)}`);
   commands[name](words);
 } catch (error) {
   if (!(error instanceof TodoError)) throw error;

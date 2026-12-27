@@ -12,6 +12,8 @@ const TODO = fileURLToPath(new URL('../todo.js', import.meta.url));
 const COMMANDS = [
   ['add', 'buy milk'],
   ['list'],
+  ['list', '--open'],
+  ['list', '--done'],
   ['done', '1'],
   ['remove', '1'],
 ];
@@ -143,7 +145,7 @@ test('criterion 5: every command fails on a damaged file, names it, and keeps it
   const asText = new Set(['an empty file', 'only a space', 'not JSON', 'half a list']);
   for (const [name, content] of Object.entries(damaged)) {
     for (const args of COMMANDS) {
-      await t.test(`${args[0]}: ${name}`, (t) => {
+      await t.test(`${args.join(' ')}: ${name}`, (t) => {
         const place = setUp(t);
         const raw = asText.has(name) || Buffer.isBuffer(content);
         fs.writeFileSync(place.file, raw ? content : JSON.stringify(content));
@@ -160,7 +162,7 @@ test('criterion 5: every command fails on a damaged file, names it, and keeps it
 
 test('criterion 5: every command fails on a file that it cannot read, and leaves it as it was', async (t) => {
   for (const args of COMMANDS) {
-    await t.test(`${args[0]}: no read permission`, { skip: process.getuid?.() === 0 && 'root can read every file' }, (t) => {
+    await t.test(`${args.join(' ')}: no read permission`, { skip: process.getuid?.() === 0 && 'root can read every file' }, (t) => {
       const place = setUp(t);
       write(place.file, LIST);
       fs.chmodSync(place.file, 0o200);
@@ -170,7 +172,7 @@ test('criterion 5: every command fails on a file that it cannot read, and leaves
       assert.match(result.stderr, literal(place.file));
       assert.deepEqual(read(place.file), LIST);
     });
-    await t.test(`${args[0]}: a folder`, (t) => {
+    await t.test(`${args.join(' ')}: a folder`, (t) => {
       const place = setUp(t);
       fs.mkdirSync(place.file);
       const result = run(place, args);
@@ -178,7 +180,7 @@ test('criterion 5: every command fails on a file that it cannot read, and leaves
       assert.match(result.stderr, literal(place.file));
       assert.ok(fs.statSync(place.file).isDirectory());
     });
-    await t.test(`${args[0]}: a link to nowhere`, (t) => {
+    await t.test(`${args.join(' ')}: a link to nowhere`, (t) => {
       const place = setUp(t);
       const target = path.join(place.folder, 'gone.json');
       fs.symlinkSync(target, place.file);
@@ -375,13 +377,109 @@ test('done and remove show an item with a line break on one line', (t) => {
   assert.equal(run(place, ['remove', '1']).stdout, 'Removed 1. buy milk\n');
 });
 
-test('an unknown command fails, and the message names each command', (t) => {
+test('criterion 13: a filter shows only the items of its kind, with their numbers', (t) => {
   const place = setUp(t);
-  for (const args of [[], ['delete', '1']]) {
-    const result = run(place, args);
-    for (const [name] of COMMANDS) assertFails(result, literal(`todo ${name}`));
+  write(place.file, { nextNumber: 5, items: [OPEN, DONE, THIRD, { number: 4, text: 'call Kim', done: true }] });
+  const open = run(place, ['list', '--open']);
+  assertWorks(open);
+  assert.equal(open.stdout, '1. [open] buy milk\n3. [open] water the plants\n');
+  const done = run(place, ['list', '--done']);
+  assertWorks(done);
+  assert.equal(done.stdout, '2. [done] call Sam\n4. [done] call Kim\n');
+});
+
+test('criterion 14: a filter says that there is no item of its kind', async (t) => {
+  const cases = [
+    ['open', 'only done items', [DONE]],
+    ['done', 'only open items', [OPEN]],
+    ['open', 'an empty list', []],
+    ['done', 'an empty list', []],
+  ];
+  for (const [kind, label, items] of cases) {
+    await t.test(`list --${kind}: ${label}`, (t) => {
+      const place = setUp(t);
+      write(place.file, { nextNumber: 3, items });
+      const result = run(place, ['list', `--${kind}`]);
+      assertWorks(result);
+      assert.equal(result.stdout, `The list has no ${kind} items.\n`);
+    });
   }
-  assert.deepEqual(fs.readdirSync(place.folder), []);
+});
+
+test('criterion 4: a filter with no file says so, and creates none', (t) => {
+  const place = setUp(t);
+  for (const option of ['--open', '--done']) {
+    const result = run(place, ['list', option]);
+    assertWorks(result);
+    assert.equal(result.stdout, `Found no list file at ${place.file}.\n`);
+    assert.deepEqual(fs.readdirSync(place.folder), []);
+  }
+});
+
+test('criterion 15: a wrong command fails, shows how to use the tool, and does not read the list', async (t) => {
+  const examples = [
+    'todo add buy milk', 'todo add -- -5 degrees', 'todo list', 'todo list --open', 'todo list --done',
+    'todo done 2', 'todo remove 2',
+  ];
+  const wrong = [
+    [[], 'Give a command.'],
+    [['delete', '1'], 'Unknown command: delete'],
+    [['toString'], 'Unknown command: toString'],
+    [['--help'], 'Unknown command: --help'],
+    [['add', 'milk', '--urgent'], 'Unknown option: --urgent'],
+    [['add', '-5', 'degrees'], 'Unknown option: -5'],
+    [['add', '--open', 'milk'], 'Unknown option: --open'],
+    [['list', '--all'], 'Unknown option: --all'],
+    [['list', '--open=yes'], 'Unknown option: --open=yes'],
+    [['done', '1', '--open'], 'Unknown option: --open'],
+    [['remove', '1', '-f'], 'Unknown option: -f'],
+    [['add'], 'An item needs a text.'],
+    [['add', '--'], 'An item needs a text.'],
+    [['done'], 'Give the number of one item.'],
+    [['remove'], 'Give the number of one item.'],
+    [['list', '--open', '--done'], 'Give todo list only --open or --done, or nothing.'],
+    [['list', 'done'], 'Give todo list only --open or --done, or nothing.'],
+    [['list', '--', '--open'], 'Give todo list only --open or --done, or nothing.'],
+  ];
+  for (const [args, message] of wrong) {
+    await t.test(['todo', ...args].join(' '), (t) => {
+      const place = setUp(t);
+      // A command that read this file would say that it is damaged.
+      fs.writeFileSync(place.file, 'not a list');
+      const result = run(place, args);
+      assertFails(result, /./);
+      const [first, ...usage] = result.stderr.trimEnd().split('\n');
+      assert.equal(first, message);
+      for (const example of examples) {
+        assert.ok(usage.some((line) => line.trim().split(/ {2,}/)[0] === example), `the usage text has ${example}`);
+      }
+      assert.equal(fs.readFileSync(place.file, 'utf8'), 'not a list');
+    });
+  }
+});
+
+test('a message shows a wrong word with control characters on one line', (t) => {
+  const place = setUp(t);
+  for (const [args, message] of [
+    [['de\n\u001blete'], 'Unknown command: de lete'],
+    [['list', '--o\n\u001bpen'], 'Unknown option: --o pen'],
+  ]) {
+    const result = run(place, args);
+    assertFails(result, /./);
+    assert.equal(result.stderr.split('\n')[0], message);
+  }
+});
+
+test('add takes each word after the first -- as text, and a single - too', (t) => {
+  const place = setUp(t);
+  for (const [words, text] of [
+    [['--', '-5', 'degrees'], '-5 degrees'],
+    [['call', 'Sam', '-', 'urgent'], 'call Sam - urgent'],
+    [['milk', '--', '--urgent', '--', 'now'], 'milk --urgent -- now'],
+  ]) {
+    assertWorks(run(place, ['add', ...words]));
+    assert.equal(read(place.file).items.at(-1).text, text);
+  }
 });
 
 test('with no TODO_FILE, the list is .todo.json in the home folder', (t) => {
